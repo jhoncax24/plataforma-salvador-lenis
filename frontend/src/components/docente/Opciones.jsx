@@ -33,7 +33,7 @@ export default function Opciones() {
   };
 
   return (
-    <div className="bg-white border-2 border-gray-200 rounded-xl p-6 shadow-sm flex flex-col h-full transition-all hover:shadow-md md:col-span-2">
+    <div className="bg-white border-2 border-gray-200 rounded-xl p-4 sm:p-6 shadow-sm flex flex-col h-full transition-all hover:shadow-md md:col-span-2">
       
       {/* TÍTULO PRINCIPAL */}
       <div className="mb-4">
@@ -49,7 +49,7 @@ export default function Opciones() {
         <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Mis Clases Actuales</h4>
       </div>
       
-      <div className="flex-1 overflow-y-auto custom-scrollbar pr-2 mb-6 space-y-3 min-h-[120px] max-h-[200px]">
+      <div className="flex-1 min-h-[120px] max-h-[16rem] overflow-y-auto custom-scrollbar pr-2 mb-6 space-y-3 md:max-h-[36rem]">
         {cargando ? (
           <div className="h-full flex items-center justify-center text-gray-400 font-medium">Cargando clases...</div>
         ) : resumen.length === 0 ? (
@@ -60,7 +60,7 @@ export default function Opciones() {
           </div>
         ) : (
           resumen.map((clase, index) => (
-            <div key={index} className="flex justify-between items-center bg-blue-50/60 p-3 rounded-lg border border-blue-100">
+            <div key={index} className="flex min-h-[52px] justify-between items-center bg-blue-50/60 p-3 rounded-lg border border-blue-100">
               <div>
                 <h4 className="font-bold text-gray-800 text-sm">{clase.materia_nombre}</h4>
                 <div className="text-xs text-[#0033a0] font-bold mt-0.5">

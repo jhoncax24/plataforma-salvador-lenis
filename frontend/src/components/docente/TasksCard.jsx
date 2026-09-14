@@ -106,7 +106,7 @@ export default function CalendarioCard() {
             <div>Lun</div><div>Mar</div><div>Mié</div><div>Jue</div><div>Vie</div><div>Sáb</div><div>Dom</div>
           </div>
 
-          <div className="grid grid-cols-7 auto-rows-[90px] sm:auto-rows-[120px] text-center text-sm gap-y-2">
+          <div className="grid grid-cols-7 auto-rows-[64px] sm:auto-rows-[80px] lg:auto-rows-[96px] text-center text-sm gap-y-2">
             {daysArray.map((day, index) => {
               if (!day) return <div key={index}></div>;
               const checkDate = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
