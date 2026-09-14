@@ -62,8 +62,6 @@ export default function ScheduleCard({ student, schedule = [], faltas = 0 }) {
   return (
     <DashboardCard
       titulo="Tu horario e información"
-      accionPrincipal="Descargar Horario PDF"
-      onAccion={handleDownloadPDF}
     >
       <div className="w-full overflow-x-auto overflow-y-auto max-h-[400px]">
 
@@ -145,9 +143,16 @@ export default function ScheduleCard({ student, schedule = [], faltas = 0 }) {
             })
           )}
         </div>
+         <button
+          onClick={handleDownloadPDF}
+          className="w-full bg-[#0033a0] hover:bg-blue-800 text-white font-bold py-3 px-4 rounded-lg transition-all shadow-md"
+        >
+          Descargar Horario PDF
+        </button>
 
-      </div>
-      
+</div>
+
+
       <div className="flex flex-col items-center border-t border-gray-100 pt-6 mt-6 w-full">
 
         {/* 👇 NUEVO: Lógica dinámica para el mensaje de asistencias 👇 */}
@@ -181,13 +186,16 @@ export default function ScheduleCard({ student, schedule = [], faltas = 0 }) {
         </div>
 
         {/* Información del estudiante */}
-        <div className="w-full text-center text-sm text-gray-800 space-y-3">
+        <div className="border-t border-gray-100 pt-5 mt-5 shrink-0">
+       <div className="w-full text-center text-sm text-gray-800 space-y-3">
           <p>Nombre: <span className="font-semibold">{student?.nombre || 'No registrado'}</span></p>
           <p>Edad: <span className="font-semibold">{student?.edad || 'N/A'}</span></p>
           <p>Documento: <span className="font-semibold">{student?.documento || 'No registrado'}</span></p>
           <p>Grado Escolar: <span className="font-semibold">{student?.grado || 'No asignado'}</span></p>
           <p>Acudiente: <span className="font-semibold">{student?.acudiente || 'Sin asignar'}</span></p>
         </div>
+      </div>
+        
       </div>
     </DashboardCard>
   );

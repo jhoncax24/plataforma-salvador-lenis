@@ -8,8 +8,6 @@ export default function GradesCard({ grades = [] }) {
   return (
     <DashboardCard
       titulo="Materias y Notas"
-      accionPrincipal="Ver Notas por Periodo"
-      onAccion={() => navigate("/estudiante/notas")}
     >
       <div className="flex-1 flex flex-col min-h-0">
         
@@ -58,8 +56,14 @@ export default function GradesCard({ grades = [] }) {
             </tbody>
           </table>
         </div>
-
+ <button
+          onClick={() => navigate("/estudiante/notas")}
+          className="w-full bg-[#0033a0] hover:bg-blue-800 text-white font-bold py-3 px-4 rounded-lg transition-all shadow-md"
+        >
+          Ver Notas por Periodo
+        </button>
       </div>
+
 
       {/* ========================================== */}
       {/* ÁREA GRIS INFERIOR (Historial Académico)     */}
