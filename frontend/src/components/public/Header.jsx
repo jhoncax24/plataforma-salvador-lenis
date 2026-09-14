@@ -28,7 +28,7 @@ const Header = () => {
   return (
     <header
       ref={headerRef}
-      className="diagonal-header w-full relative flex flex-col sm:flex-row items-center justify-between px-4 sm:px-6 lg:px-8 py-4 shadow-lg"
+      className="diagonal-header w-full relative flex flex-col sm:flex-row items-center justify-between px-4 sm:px-6 lg:px-8 py-4 shadow-lg shrink-0"
     >
       <div className="flex sm:hidden items-center justify-center w-full gap-3 pr-2">
         <div className="min-w-0">

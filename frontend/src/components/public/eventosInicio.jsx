@@ -44,12 +44,19 @@ export default function EventosInicio() {
   }, [indice]); // Se deja 'indice' para que el intervalo se reinicie si el usuario hace clic
 
   return (
-    <div className="w-full flex flex-col justify-center bg-white shadow-md rounded-xl p-6">
-      <h1 className="text-center text-2xl font-semibold mt-4 mb-4">
+    <div className="w-full h-full md:min-h-0 flex flex-col justify-center bg-white shadow-md rounded-xl p-4 sm:p-6">
+      <h1 className="shrink-0 text-center font-semibold mt-1 mb-3 md:mb-4 text-[clamp(1.15rem,1rem+0.8vw,2rem)]">
         Nuestros eventos
       </h1>
 
-      <section className="relative w-full max-w-4xl mx-auto aspect-[16/9] rounded-xl overflow-hidden">
+      {/* Se quita el max-w-4xl y, desde md, también el aspect-ratio fijo:
+          antes el alto del carrusel dependía del ancho (aspect-[16/9]), sin
+          importar cuánta altura real hubiera disponible, y eso era lo que
+          forzaba el scroll del contenido central en pantallas menos altas.
+          Desde md, el carrusel ahora ocupa exactamente el espacio vertical
+          que sobra (flex-1 min-h-0) y la imagen se recorta con object-cover
+          para no deformarse. En móvil se mantiene el aspect-ratio normal. */}
+      <section className="relative w-full aspect-[16/9] md:aspect-auto md:flex-1 md:min-h-[160px] rounded-xl overflow-hidden">
         <img
           src={eventos[indice].imagen}
           alt={eventos[indice].titulo}
@@ -58,8 +65,8 @@ export default function EventosInicio() {
         />
 
         <div className="absolute bottom-0 left-0 right-0 bg-black/60 text-white p-3 rounded-b-xl align-middle text-center">
-          <h3 className="font-semibold text-lg text-white">{eventos[indice].titulo}</h3>
-          <p className="text-sm leading-snug break-words">{eventos[indice].descripcion}</p>
+          <h3 className="font-semibold text-white text-[clamp(1rem,0.85rem+0.6vw,1.5rem)]">{eventos[indice].titulo}</h3>
+          <p className="leading-snug break-words text-[clamp(0.8rem,0.7rem+0.4vw,1.05rem)]">{eventos[indice].descripcion}</p>
         </div>
 
         <button

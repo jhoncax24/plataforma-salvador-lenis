@@ -50,6 +50,69 @@
   background-repeat: no-repeat;
 }
 
+.diagonal-footer {
+  background-color: #3b4799;
+  background-image:
+    linear-gradient(45deg,
+      #3b4799 0px, #3b4799 35px,
+      #ffffff 35px, #ffffff 70px,
+      #d32f2f 70px, #d32f2f 105px,
+      transparent 105px
+    ),
+    linear-gradient(-45deg,
+      #3b4799 0px, #3b4799 35px,
+      #ffffff 35px, #ffffff 70px,
+      #d32f2f 70px, #d32f2f 105px,
+      transparent 105px
+    );
+  background-position: bottom left, bottom right;
+  background-repeat: no-repeat;
+}
+
+@media (min-width: 768px) {
+  .diagonal-footer {
+    min-height: 151px;
+    padding-top: 0;
+    padding-bottom: 0;
+    gap: 0;
+  }
+
+  .diagonal-footer > div:first-child {
+    position: absolute;
+    top: 34px;
+    left: 0;
+    width: 33.333333%;
+  }
+
+  .diagonal-footer > div:nth-child(2) {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+  }
+
+  .diagonal-footer > div:nth-child(3) {
+    position: absolute;
+    top: 32px;
+    right: 10%;
+  }
+
+  .diagonal-footer .footer-meta {
+    position: absolute;
+    top: 68px;
+    left: 0;
+    width: 33.333333%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .diagonal-footer .footer-meta [aria-hidden="true"] {
+    display: none;
+  }
+}
+
 @media (max-width: 639px) {
   .diagonal-header {
     background-image:
@@ -60,6 +123,22 @@
         transparent 54px
       ),
       linear-gradient(-135deg,
+        #3b4799 0px, #3b4799 18px,
+        #ffffff 18px, #ffffff 36px,
+        #d32f2f 36px, #d32f2f 54px,
+        transparent 54px
+      );
+  }
+
+  .diagonal-footer {
+    background-image:
+      linear-gradient(45deg,
+        #3b4799 0px, #3b4799 18px,
+        #ffffff 18px, #ffffff 36px,
+        #d32f2f 36px, #d32f2f 54px,
+        transparent 54px
+      ),
+      linear-gradient(-45deg,
         #3b4799 0px, #3b4799 18px,
         #ffffff 18px, #ffffff 36px,
         #d32f2f 36px, #d32f2f 54px,

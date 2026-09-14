@@ -39,7 +39,7 @@ export default function LoginForm() {
       else if (user.role === "acudiente") navigate("/acudiente");
       else if (user.role === "admin") navigate("/admin");
       else navigate("/");
-    } catch (err) {
+    } catch {
       setErrorLogin("Credenciales inválidas");
     }
   }
@@ -99,8 +99,8 @@ export default function LoginForm() {
   return (
     <>
       {/* FORMULARIO DE LOGIN NORMAL */}
-      <aside className="w-full max-w-md mx-auto flex flex-col justify-center bg-white shadow-md rounded-xl px-4 py-6 sm:p-6">
-        <h3 className="text-xl font-semibold mb-4 text-center">Ingreso a la plataforma</h3>
+      <aside className="w-full h-full md:min-h-0 mx-auto flex flex-col justify-center bg-white shadow-md rounded-xl px-4 py-6 sm:p-6 md:p-8">
+        <h3 className="font-semibold mb-4 text-center text-[clamp(1.1rem,1rem+0.6vw,1.6rem)]">Ingreso a la plataforma</h3>
         <form className="space-y-4" onSubmit={handleLogin}>
           {errorLogin && <p className="text-red-500 text-center text-sm">{errorLogin}</p>}
           <div>
