@@ -7,13 +7,13 @@ const EstudianteLayout = () => {
   const navigate = useNavigate();
   
   // Obtenemos los datos del estudiante logueado
-  const user = JSON.parse(localStorage.getItem('user')); 
+  const user = JSON.parse(localStorage.getItem('cesl_user') || 'null');
 
   // Lógica de seguridad para cerrar la sesión
   const handleLogout = () => {
-    localStorage.removeItem('token'); // Borramos el JWT
-    localStorage.removeItem('user');  // Borramos los datos
-    navigate('/login');               // Redirigimos al inicio de sesión
+    localStorage.removeItem('cesl_token');
+    localStorage.removeItem('cesl_user');
+    navigate('/login');
   };
 
   return (

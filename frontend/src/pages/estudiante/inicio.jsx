@@ -19,7 +19,7 @@ export default function EstudianteInicio() {
 
   const handleLogout = () => {
     localStorage.removeItem("cesl_user");
-    localStorage.removeItem("token");
+    localStorage.removeItem("cesl_token");
     navigate("/");
   };
 

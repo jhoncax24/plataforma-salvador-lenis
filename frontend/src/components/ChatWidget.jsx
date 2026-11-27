@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
+import api from '../api/api';
 
-export const ChatWidget = ({ usuarioActual, API_URL = 'http://localhost:4000/api/chat' }) => {
+export const ChatWidget = ({ usuarioActual }) => {
     const [abierto, setAbierto] = useState(false);
     const [contactos, setContactos] = useState([]);
     const [contactoSeleccionado, setContactoSeleccionado] = useState(null);
@@ -77,8 +78,9 @@ export const ChatWidget = ({ usuarioActual, API_URL = 'http://localhost:4000/api
             }
             setBuscando(true);
             try {
-                const res = await fetch(`${API_URL}/buscar/${idUsuario}?q=${terminoBusqueda}`);
-                const data = await res.json();
+                const { data } = await api.get(`/chat/buscar/${idUsuario}`, {
+                    params: { q: terminoBusqueda.trim() }
+                });
                 if (data.ok) setResultadosBusqueda(data.resultados);
             } catch (error) {
                 console.error('Error en búsqueda:', error);
@@ -90,12 +92,11 @@ export const ChatWidget = ({ usuarioActual, API_URL = 'http://localhost:4000/api
         // Un pequeño retraso (debounce) para no saturar el servidor mientras escribe
         const timer = setTimeout(() => buscarNuevosContactos(), 400);
         return () => clearTimeout(timer);
-    }, [terminoBusqueda, idUsuario, API_URL]);
+    }, [terminoBusqueda, idUsuario]);
 
     const cargarContactos = async (idUser) => {
         try {
-            const res = await fetch(`${API_URL}/contactos/${idUser}`);
-            const data = await res.json();
+            const { data } = await api.get(`/chat/contactos/${idUser}`);
             if (data.ok) setContactos(data.contactos);
         } catch (error) {
             console.error('Error al cargar contactos:', error);
@@ -105,8 +106,7 @@ export const ChatWidget = ({ usuarioActual, API_URL = 'http://localhost:4000/api
     const cargarConversacion = async (idUser, idContacto) => {
         setCargando(true);
         try {
-            const res = await fetch(`${API_URL}/conversacion/${idUser}/${idContacto}`);
-            const data = await res.json();
+            const { data } = await api.get(`/chat/conversacion/${idUser}/${idContacto}`);
             if (data.ok) {
                 setMensajes(data.mensajes);
                 cargarContactos(idUser);
@@ -125,16 +125,11 @@ export const ChatWidget = ({ usuarioActual, API_URL = 'http://localhost:4000/api
         setNuevoMensaje('');
 
         try {
-            const res = await fetch(`${API_URL}/mensaje`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    id_emisor: idUsuario,
-                    id_receptor: contactoSeleccionado.contacto_id,
-                    mensaje: mensajeTexto
-                })
+            const { data } = await api.post('/chat/mensaje', {
+                id_emisor: idUsuario,
+                id_receptor: contactoSeleccionado.contacto_id,
+                mensaje: mensajeTexto
             });
-            const data = await res.json();
             if (data.ok) {
                 setMensajes(prev => [...prev, data.data]);
                 cargarContactos(idUsuario);

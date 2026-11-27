@@ -39,19 +39,21 @@ api.interceptors.response.use(
     return response;
   },
   (error) => {
-    // Si el backend nos responde con un error 401 (No autorizado / Token vencido)
-    if (error.response && error.response.status === 401) {
-      console.warn("Sesión caducada. Redirigiendo al login...");
+    const requestUrl = error.config?.url || "";
+    const isLoginRequest = requestUrl.includes("/auth/login");
+
+    // Si el backend responde 401 en una ruta protegida (sin token o token vencido/inválido)
+    if (error.response && error.response.status === 401 && !isLoginRequest) {
+      console.warn("Sesión caducada o no autorizada. Redirigiendo al login...");
       
-      // Limpiamos los datos del usuario del localStorage
       localStorage.removeItem("cesl_token");
       localStorage.removeItem("cesl_user");
       
-      // Forzamos la redirección al inicio (ruta raíz)
-      window.location.href = "/"; 
+      if (window.location.pathname !== "/login" && window.location.pathname !== "/") {
+        window.location.href = "/login";
+      }
     }
     
-    // Devolvemos el error para que el resto del código lo maneje si lo necesita
     return Promise.reject(error);
   }
 );

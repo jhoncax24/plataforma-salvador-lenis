@@ -1,9 +1,10 @@
 import { Navigate } from "react-router-dom";
 
 export default function RoleRoute({ children, role }) {
-  const user = JSON.parse(localStorage.getItem("cesl_user"));
+  const token = localStorage.getItem("cesl_token");
+  const user = JSON.parse(localStorage.getItem("cesl_user") || "null");
 
-  if (!user) {
+  if (!token || !user) {
     return <Navigate to="/login" replace />;
   }
 

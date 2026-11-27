@@ -10,9 +10,9 @@ const AdminLayout = () => {
   
   // Lógica de seguridad para cerrar la sesión
   const handleLogout = () => {
-    localStorage.removeItem('token'); // Borramos el JWT
-    localStorage.removeItem('cesl_user'); // Borramos los datos correctos del user
-    navigate('/login');               // Redirigimos al inicio de sesión
+    localStorage.removeItem('cesl_token');
+    localStorage.removeItem('cesl_user');
+    navigate('/login');
   };
 
   return (
