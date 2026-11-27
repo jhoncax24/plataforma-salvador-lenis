@@ -8,7 +8,7 @@ import {
   updateEvent,
   deleteEvent
 } from "../controllers/events.controller.js";
-import { authenticateToken } from "../middlewares/auth.middleware.js";
+import { authenticateToken, requireRole } from "../middlewares/auth.middleware.js";
 
 const router = Router();
 
@@ -17,8 +17,8 @@ router.get("/", listEvents);
 router.get("/:id", param('id').isInt(), validateRequest, getEvent);
 
 // Protected: crear, editar, borrar (admins/docentes)
-router.post("/", authenticateToken, body('title').isString().notEmpty(), validateRequest, createEvent);
-router.put("/:id", authenticateToken, param('id').isInt(), validateRequest, updateEvent);
-router.delete("/:id", authenticateToken, param('id').isInt(), validateRequest, deleteEvent);
+router.post("/", authenticateToken, requireRole("admin", "docente"), body('title').isString().notEmpty(), validateRequest, createEvent);
+router.put("/:id", authenticateToken, requireRole("admin", "docente"), param('id').isInt(), validateRequest, updateEvent);
+router.delete("/:id", authenticateToken, requireRole("admin", "docente"), param('id').isInt(), validateRequest, deleteEvent);
 
 export default router;

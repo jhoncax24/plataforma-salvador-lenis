@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { authenticateToken, requireRole, requireSelfOrAdmin } from "../middlewares/auth.middleware.js";
 import {
     getAsignacionesDocente,
     crearTareaDocente,
@@ -20,56 +21,44 @@ import {
 
 const router = Router();
 
+// Todas las rutas de docentes requieren autenticación JWT
+router.use(authenticateToken);
+
 // ==========================================
 // ASIGNACIONES Y CURSOS
 // ==========================================
-// Obtener las materias y grados que dicta un profesor
-router.get("/asignaciones/:idUsuario", getAsignacionesDocente);
-// Obtener resumen acumulado de cursos para el dashboard
-router.get("/resumen-cursos/:idUsuario", getResumenCursosDocente);
+router.get("/asignaciones/:idUsuario", requireRole("docente", "admin"), requireSelfOrAdmin("idUsuario"), getAsignacionesDocente);
+router.get("/resumen-cursos/:idUsuario", requireRole("docente", "admin"), requireSelfOrAdmin("idUsuario"), getResumenCursosDocente);
 
 // ==========================================
 // TAREAS Y RECORDATORIOS
 // ==========================================
-// Obtener las tareas que el profesor ha creado
-router.get("/tareas/:idUsuario", getTareasDocente);
-// Crear una nueva tarea para un grado específico
-router.post("/tareas/:idUsuario", crearTareaDocente);
-// Actualizar una tarea o recordatorio del docente
-router.put("/tareas/:idTarea", actualizarTareaDocente);
+router.get("/tareas/:idUsuario", requireRole("docente", "admin"), requireSelfOrAdmin("idUsuario"), getTareasDocente);
+router.post("/tareas/:idUsuario", requireRole("docente", "admin"), requireSelfOrAdmin("idUsuario"), crearTareaDocente);
+router.put("/tareas/:idTarea", requireRole("docente", "admin"), actualizarTareaDocente);
 
 // ==========================================
 // PLANILLA Y CALIFICACIONES
 // ==========================================
-// Obtener listado de estudiantes, actividades y notas (incluye archivos PDF)
-router.get("/planilla", getPlanillaNotas);
-// Crear una nueva actividad (soporta requiere_pdf y fecha_entrega)
-router.post("/actividades/:idUsuario", crearActividad);
-// Actualizar datos de una actividad existente
-router.put("/actividades/:idActividad", actualizarActividad);
-// Eliminar una actividad y sus dependencias (notas y tarea del calendario)
-router.delete("/actividades/:idActividad", eliminarActividad); 
-// Guardar notas y retroalimentaciones masivamente
-router.post("/notas-masivas", guardarNotasActividades);
+// Temporalmente permite 'acudiente' mientras NotasVista migra a un endpoint dedicado por estudiante
+router.get("/planilla", requireRole("docente", "acudiente", "admin"), getPlanillaNotas);
+router.post("/actividades/:idUsuario", requireRole("docente", "admin"), requireSelfOrAdmin("idUsuario"), crearActividad);
+router.put("/actividades/:idActividad", requireRole("docente", "admin"), actualizarActividad);
+router.delete("/actividades/:idActividad", requireRole("docente", "admin"), eliminarActividad); 
+router.post("/notas-masivas", requireRole("docente", "admin"), guardarNotasActividades);
 
 // ==========================================
 // OBSERVADOR DEL ALUMNO
 // ==========================================
-// Obtener estudiantes de un curso específico
-router.get("/estudiantes-curso/:idCurso", getEstudiantesPorCurso);
-// Obtener el historial de observaciones de un estudiante
-router.get("/observaciones/:idEstudiante", getObservacionesEstudiante);
-// Crear una nueva observación disciplinaria/académica
-router.post("/observaciones/:idUsuario", crearObservacion);
+router.get("/estudiantes-curso/:idCurso", requireRole("docente", "admin"), getEstudiantesPorCurso);
+router.get("/observaciones/:idEstudiante", requireRole("docente", "admin"), getObservacionesEstudiante);
+router.post("/observaciones/:idUsuario", requireRole("docente", "admin"), requireSelfOrAdmin("idUsuario"), crearObservacion);
 
 // ==========================================
 // CONTROL DE ASISTENCIA
 // ==========================================
-// Guardar lista de asistencia masiva
-router.post("/asistencia/:idUsuario", guardarAsistenciaMasiva);
-// Obtener la asistencia guardada en una fecha específica
-router.get("/asistencia-fecha", getAsistenciaGuardada); 
-// Obtener el consolidado/resumen de asistencia por materia
-router.get("/asistencia-resumen/:idCurso/:idMateria", getResumenAsistenciaCurso);
+router.post("/asistencia/:idUsuario", requireRole("docente", "admin"), requireSelfOrAdmin("idUsuario"), guardarAsistenciaMasiva);
+router.get("/asistencia-fecha", requireRole("docente", "admin"), getAsistenciaGuardada); 
+router.get("/asistencia-resumen/:idCurso/:idMateria", requireRole("docente", "admin"), getResumenAsistenciaCurso);
 
 export default router;

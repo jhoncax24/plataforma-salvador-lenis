@@ -16,6 +16,13 @@ export const enviarMensaje = async (req, res) => {
         });
     }
 
+    if (req.user && req.user.role !== 'admin' && Number(id_emisor) !== Number(req.user.id)) {
+        return res.status(403).json({
+            ok: false,
+            error: 'Acceso denegado: no puedes enviar mensajes a nombre de otro usuario.'
+        });
+    }
+
     try {
         // 1. Guardar el mensaje
         const queryInsert = `
@@ -79,11 +86,25 @@ export const enviarMensaje = async (req, res) => {
 export const obtenerConversacion = async (req, res) => {
     const { id_usuario1, id_usuario2 } = req.params;
 
+    if (
+        req.user &&
+        req.user.role !== 'admin' &&
+        Number(id_usuario1) !== Number(req.user.id) &&
+        Number(id_usuario2) !== Number(req.user.id)
+    ) {
+        return res.status(403).json({
+            ok: false,
+            error: 'Acceso denegado: no perteneces a esta conversación.'
+        });
+    }
+
     try {
-        // 1. Marcar como leídos los mensajes no leídos dirigidos a usuario1
+        // 1. Marcar como leídos solo los mensajes dirigidos al usuario autenticado
+        const lectorId = req.user ? req.user.id : id_usuario1;
+        const otroId = Number(lectorId) === Number(id_usuario1) ? id_usuario2 : id_usuario1;
         await pool.query(
             `UPDATE mensajes_chat SET leido = TRUE WHERE id_emisor = $1 AND id_receptor = $2 AND leido = FALSE`,
-            [id_usuario2, id_usuario1]
+            [otroId, lectorId]
         );
 
         // 2. Obtener historial (Cambiamos u_emisor.rol por u_emisor.role)

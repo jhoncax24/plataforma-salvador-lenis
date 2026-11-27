@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { authenticateToken, requireRole, requireSelfOrAdmin, requireSelfForRoles } from "../middlewares/auth.middleware.js";
 import { 
     getPerfilEstudiante, 
     getNotasEstudiante, 
@@ -16,41 +17,30 @@ import upload from '../middlewares/upload.middleware.js';
 
 const router = Router();
 
+// Todas las rutas de estudiantes requieren autenticación JWT
+router.use(authenticateToken);
+
 // ==========================================
 // RUTAS DE CONSULTA (GET)
 // ==========================================
+router.get("/perfil/:idUsuario", requireRole("estudiante", "admin"), requireSelfOrAdmin("idUsuario"), getPerfilEstudiante);
 
-// Ruta para obtener el perfil usando el ID del usuario
-router.get("/perfil/:idUsuario", getPerfilEstudiante);
-
-// Rutas de información académica
-router.get("/notas/:idUsuario", getNotasEstudiante);
-router.get("/horario/:idUsuario", getHorarioEstudiante);
-router.get("/tareas/:idUsuario", getTareasEstudiante);
-router.get("/historial/:idUsuario", getHistorialAcademico);
-router.get("/faltas/:idUsuario", getFaltasEstudiante);
+// Temporalmente permite 'acudiente' mientras se corrige el bug de IDs en vistas de acudiente
+router.get("/notas/:idUsuario", requireRole("estudiante", "acudiente", "admin"), requireSelfForRoles(["estudiante"], "idUsuario"), getNotasEstudiante);
+router.get("/horario/:idUsuario", requireRole("estudiante", "admin"), requireSelfOrAdmin("idUsuario"), getHorarioEstudiante);
+router.get("/tareas/:idUsuario", requireRole("estudiante", "admin"), requireSelfOrAdmin("idUsuario"), getTareasEstudiante);
+router.get("/historial/:idUsuario", requireRole("estudiante", "admin"), requireSelfOrAdmin("idUsuario"), getHistorialAcademico);
+router.get("/faltas/:idUsuario", requireRole("estudiante", "admin"), requireSelfOrAdmin("idUsuario"), getFaltasEstudiante);
 
 // Rutas de detalle por materia
-router.get("/notas-detalle/:idUsuario/:nombreMateria", getDetalleMateria);
-router.get("/asistencia-detalle/:idUsuario", getDetalleAsistencia);
-
+router.get("/notas-detalle/:idUsuario/:nombreMateria", requireRole("estudiante", "admin"), requireSelfOrAdmin("idUsuario"), getDetalleMateria);
+router.get("/asistencia-detalle/:idUsuario", requireRole("estudiante", "admin"), requireSelfOrAdmin("idUsuario"), getDetalleAsistencia);
 
 // ==========================================
 // RUTAS DE ACCIÓN (POST, PUT)
 // ==========================================
+router.post("/tareas/:idUsuario", requireRole("estudiante", "admin"), requireSelfOrAdmin("idUsuario"), crearTareaEstudiante);
+router.put("/tareas/editar/:idTarea", requireRole("estudiante", "admin"), actualizarTareaEstudiante);
+router.post("/tareas/:idUsuario/entregar", requireRole("estudiante", "admin"), requireSelfOrAdmin("idUsuario"), upload.single('archivoPdf'), entregarTareaEstudiante);
 
-// Ruta para crear un recordatorio personal
-router.post("/tareas/:idUsuario", crearTareaEstudiante);
-
-// Ruta para editar una tarea existente
-router.put("/tareas/editar/:idTarea", actualizarTareaEstudiante);
-
-// 👇 NUEVA RUTA: Entregar tarea (Subir PDF) 👇
-// Usamos el middleware "upload.single('archivoPdf')" antes del controlador
-router.post("/tareas/:idUsuario/entregar", upload.single('archivoPdf'), entregarTareaEstudiante);
-
-
-// ==========================================
-// EXPORTACIÓN (Siempre al final)
-// ==========================================
 export default router;

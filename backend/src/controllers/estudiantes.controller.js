@@ -269,13 +269,21 @@ export const actualizarTareaEstudiante = async (req, res, next) => {
   const { titulo, descripcion, fecha_entrega, color } = req.body;
   
   try {
-    // El candado de seguridad: Solo actualiza si el tipo es 'Recordatorio'
+    // El candado de seguridad: Solo actualiza si el tipo es 'Recordatorio' y pertenece al usuario (o admin)
+    const isAdmin = req.user?.role === 'admin';
     const { rows } = await pool.query(
-      `UPDATE tareas 
-       SET titulo = $1, descripcion = $2, fecha_entrega = $3, color = $4 
-       WHERE id_tarea = $5 AND tipo = 'Recordatorio' 
-       RETURNING *`,
-      [titulo, descripcion, fecha_entrega, color, idTarea]
+      isAdmin
+        ? `UPDATE tareas 
+           SET titulo = $1, descripcion = $2, fecha_entrega = $3, color = $4 
+           WHERE id_tarea = $5 AND tipo = 'Recordatorio' 
+           RETURNING *`
+        : `UPDATE tareas 
+           SET titulo = $1, descripcion = $2, fecha_entrega = $3, color = $4 
+           WHERE id_tarea = $5 AND tipo = 'Recordatorio' AND id_usuario = $6
+           RETURNING *`,
+      isAdmin
+        ? [titulo, descripcion, fecha_entrega, color, idTarea]
+        : [titulo, descripcion, fecha_entrega, color, idTarea, req.user.id]
     );
     
     if (rows.length === 0) {

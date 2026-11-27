@@ -633,36 +633,44 @@ export const actualizarTareaDocente = async (req, res, next) => {
     const tipoTarea = id_curso ? 'Tarea Docente' : 'Recordatorio';
     const cursoDB = id_curso ? id_curso : null;
     const materiaDB = id_materia ? id_materia : null;
+    const isAdmin = req.user?.role === 'admin';
 
-    const query = `
-      UPDATE tareas 
-      SET 
-        titulo = $1, 
-        descripcion = $2, 
-        fecha_entrega = $3, 
-        color = $4, 
-        tipo = $5, 
-        id_materia = $6, 
-        id_curso = $7
-      WHERE id_tarea = $8
-      RETURNING *
-    `;
+    const query = isAdmin
+      ? `
+        UPDATE tareas 
+        SET 
+          titulo = $1, 
+          descripcion = $2, 
+          fecha_entrega = $3, 
+          color = $4, 
+          tipo = $5, 
+          id_materia = $6, 
+          id_curso = $7
+        WHERE id_tarea = $8
+        RETURNING *
+      `
+      : `
+        UPDATE tareas 
+        SET 
+          titulo = $1, 
+          descripcion = $2, 
+          fecha_entrega = $3, 
+          color = $4, 
+          tipo = $5, 
+          id_materia = $6, 
+          id_curso = $7
+        WHERE id_tarea = $8 AND id_usuario = $9
+        RETURNING *
+      `;
     
-    const valores = [
-      titulo, 
-      descripcion || null, 
-      fecha_entrega, 
-      color || 'blue', 
-      tipoTarea, 
-      materiaDB, 
-      cursoDB, 
-      idTarea
-    ];
+    const valores = isAdmin
+      ? [titulo, descripcion || null, fecha_entrega, color || 'blue', tipoTarea, materiaDB, cursoDB, idTarea]
+      : [titulo, descripcion || null, fecha_entrega, color || 'blue', tipoTarea, materiaDB, cursoDB, idTarea, req.user.id];
 
     const { rows } = await pool.query(query, valores);
     
     if (rows.length === 0) {
-      return res.status(404).json({ message: "No se encontró la tarea para editar." });
+      return res.status(404).json({ message: "No se encontró la tarea o no tienes permisos para editarla." });
     }
 
     res.json(rows[0]);
@@ -681,18 +689,27 @@ export const actualizarActividad = async (req, res, next) => {
 
   try {
     const requierePdfValidado = requiere_pdf === true;
+    const isAdmin = req.user?.role === 'admin';
 
     const actividadActualizada = await withTransaction(async (client) => {
-      // 1. Actualizar la actividad en la planilla
-      const queryActividad = `
-        UPDATE actividades 
-        SET titulo = $1, porcentaje = $2, requiere_pdf = $3, fecha_entrega = $4
-        WHERE id_actividad = $5
-        RETURNING *
-      `;
-      const { rows: actRows } = await client.query(queryActividad, [
-        titulo, porcentaje, requierePdfValidado, fecha_entrega, idActividad
-      ]);
+      // 1. Actualizar la actividad en la planilla (verificando autoría si no es admin)
+      const queryActividad = isAdmin
+        ? `
+          UPDATE actividades 
+          SET titulo = $1, porcentaje = $2, requiere_pdf = $3, fecha_entrega = $4
+          WHERE id_actividad = $5
+          RETURNING *
+        `
+        : `
+          UPDATE actividades 
+          SET titulo = $1, porcentaje = $2, requiere_pdf = $3, fecha_entrega = $4
+          WHERE id_actividad = $5 AND id_docente = $6
+          RETURNING *
+        `;
+      const paramsAct = isAdmin
+        ? [titulo, porcentaje, requierePdfValidado, fecha_entrega, idActividad]
+        : [titulo, porcentaje, requierePdfValidado, fecha_entrega, idActividad, req.user.id];
+      const { rows: actRows } = await client.query(queryActividad, paramsAct);
 
       if (actRows.length === 0) {
         return null;
@@ -714,7 +731,7 @@ export const actualizarActividad = async (req, res, next) => {
     });
 
     if (!actividadActualizada) {
-      return res.status(404).json({ message: "Actividad no encontrada." });
+      return res.status(404).json({ message: "Actividad no encontrada o sin permisos para modificarla." });
     }
 
     res.json({ message: "Actividad actualizada correctamente", actividad: actividadActualizada });
@@ -733,11 +750,15 @@ export const eliminarActividad = async (req, res, next) => {
   try {
     // Gracias al ON DELETE CASCADE de la base de datos, eliminar la actividad 
     // borrará automáticamente las notas y la tarea del calendario.
-    const query = `DELETE FROM actividades WHERE id_actividad = $1 RETURNING *`;
-    const { rows } = await pool.query(query, [idActividad]);
+    const isAdmin = req.user?.role === 'admin';
+    const query = isAdmin
+      ? `DELETE FROM actividades WHERE id_actividad = $1 RETURNING *`
+      : `DELETE FROM actividades WHERE id_actividad = $1 AND id_docente = $2 RETURNING *`;
+    const params = isAdmin ? [idActividad] : [idActividad, req.user.id];
+    const { rows } = await pool.query(query, params);
 
     if (rows.length === 0) {
-      return res.status(404).json({ message: "Actividad no encontrada." });
+      return res.status(404).json({ message: "Actividad no encontrada o sin permisos para eliminarla." });
     }
 
     res.json({ message: "Actividad y dependencias eliminadas correctamente." });

@@ -1,17 +1,17 @@
 import { Router } from "express";
 import { param, body } from "express-validator";
 import { validateRequest } from "../utils/validators.js";
-import { authenticateToken } from "../middlewares/auth.middleware.js";
+import { authenticateToken, requireRole, requireSelfOrAdmin, requireEstudianteAccess } from "../middlewares/auth.middleware.js";
 import {
   getAcudienteById,
   getHijosAcudiente,
   updateAcudiente,
   updateAcudientePassword,
-  getEstudianteById, // <--- Solo lo importamos una vez aquí
+  getEstudianteById,
   updateEstudiante,
   updateEstudiantePassword,
   getNotasEstudiante,
-    actualizarPerfilDocente
+  actualizarPerfilDocente
 } from "../controllers/perfil.controller.js";
 
 const router = Router();
@@ -22,37 +22,39 @@ router.use(authenticateToken);
 // ==========================================
 // RUTAS DE ACUDIENTE
 // ==========================================
-router.get("/acudiente/:id", param('id').isInt(), validateRequest, getAcudienteById);
-router.get("/acudiente/:id/estudiantes", param('id').isInt(), validateRequest, getHijosAcudiente);
-router.put("/acudiente/:id", param('id').isInt(), validateRequest, updateAcudiente);
+router.get("/acudiente/:id", requireRole("acudiente", "admin"), param('id').isInt(), validateRequest, requireSelfOrAdmin("id"), getAcudienteById);
+router.get("/acudiente/:id/estudiantes", requireRole("acudiente", "admin"), param('id').isInt(), validateRequest, requireSelfOrAdmin("id"), getHijosAcudiente);
+router.put("/acudiente/:id", requireRole("acudiente", "admin"), param('id').isInt(), validateRequest, requireSelfOrAdmin("id"), updateAcudiente);
 router.put("/acudiente/:id/password", 
+    requireRole("acudiente", "admin"),
     param('id').isInt(), 
     body('actual').isString().notEmpty(),
     body('nueva').isString().isLength({ min: 6 }),
     validateRequest, 
+    requireSelfOrAdmin("id"),
     updateAcudientePassword
 );
 
 // ==========================================
 // RUTAS DE ESTUDIANTE
 // ==========================================
-// 👉 Esta es la ruta principal del perfil del estudiante que nos faltaba
-router.get("/estudiante/:id", param('id').isInt(), validateRequest, getEstudianteById);
+router.get("/estudiante/:id", requireRole("estudiante", "admin"), param('id').isInt(), validateRequest, requireSelfOrAdmin("id"), getEstudianteById);
 
-router.get("/estudiante/:id/notas", param('id').isInt(), validateRequest, getNotasEstudiante);
-router.put("/estudiante/:id", param('id').isInt(), validateRequest, updateEstudiante);
+router.get("/estudiante/:id/notas", requireRole("acudiente", "estudiante", "admin"), param('id').isInt(), validateRequest, requireEstudianteAccess("id"), getNotasEstudiante);
+router.put("/estudiante/:id", requireRole("acudiente", "admin"), param('id').isInt(), validateRequest, requireEstudianteAccess("id"), updateEstudiante);
 router.put("/estudiante/:id/password", 
+    requireRole("acudiente", "estudiante", "admin"),
     param('id').isInt(), 
     body('actual').isString().notEmpty(),
     body('nueva').isString().isLength({ min: 6 }),
     validateRequest, 
+    requireEstudianteAccess("id"),
     updateEstudiantePassword
 );
 
 // ==========================================
 // RUTAS DE DOCENTE
 // ==========================================
-// Ruta para actualizar los datos del docente
-router.put("/docente/:idUsuario", actualizarPerfilDocente);
+router.put("/docente/:idUsuario", requireRole("docente", "admin"), param('idUsuario').isInt(), validateRequest, requireSelfOrAdmin("idUsuario"), actualizarPerfilDocente);
 
 export default router;

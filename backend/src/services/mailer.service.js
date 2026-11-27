@@ -12,7 +12,7 @@ const emailRemitente = 'salvadorlenisce@gmail.com';
 // ==========================================
 export const enviarCorreoCodigo = async (destinatario, codigo) => {
     try {
-        console.log(`🔑 [RECUPERACIÓN] Intentando enviar código (${codigo}) a: ${destinatario}`);
+        console.log(`🔑 [RECUPERACIÓN] Enviando código de recuperación a: ${destinatario}`);
 
         const mensaje = {
             to: destinatario,

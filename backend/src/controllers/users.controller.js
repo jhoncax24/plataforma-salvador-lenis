@@ -1,6 +1,7 @@
 import { pool } from "../config/db.js";
 import bcrypt from "bcryptjs";
 import cloudinary from "../config/cloudinary.js";
+import { isEstudianteOwnedByUser } from "../middlewares/auth.middleware.js";
 
 export const getAcudienteProfile = async (req, res) => {
   try {
@@ -64,8 +65,16 @@ export const changePassword = async (req, res) => {
   const { tipo, id, actual, nueva } = req.body;
   try {
     let id_usuario;
-    if (tipo === "acudiente") { id_usuario = id; } 
-    else {
+    if (tipo === "acudiente") {
+      if (req.user && req.user.role !== "admin" && Number(id) !== Number(req.user.id)) {
+        return res.status(403).json({ error: "Acceso denegado: no puedes cambiar la contraseña de otro usuario" });
+      }
+      id_usuario = id;
+    } else {
+      const allowed = await isEstudianteOwnedByUser(req.user, id);
+      if (!allowed) {
+        return res.status(403).json({ error: "Acceso denegado: no tienes permisos sobre este estudiante" });
+      }
       const resEstudiante = await pool.query('SELECT id_usuario FROM estudiantes WHERE id_estudiante = $1', [id]);
       if (resEstudiante.rows.length > 0) id_usuario = resEstudiante.rows[0].id_usuario;
     }
@@ -215,6 +224,10 @@ export const crearEventoCalendario = async (req, res) => {
     const idUsuario = userRes.rows[0]?.id_usuario;
     if (!idUsuario) return res.status(404).json({ error: "Acudiente no encontrado" });
 
+    if (req.user && req.user.role !== "admin" && Number(idUsuario) !== Number(req.user.id)) {
+      return res.status(403).json({ error: "Acceso denegado: no puedes crear eventos para otro acudiente" });
+    }
+
     const cleanColor = color.replace('bg-', '').replace('-500', '');
     const q = `INSERT INTO tareas (id_usuario, titulo, descripcion, fecha_entrega, color, tipo) VALUES ($1, $2, $3, $4, $5, 'Recordatorio') RETURNING id_tarea AS id_evento`;
     const { rows } = await pool.query(q, [idUsuario, titulo, descripcion, fecha, cleanColor]);
@@ -228,7 +241,14 @@ export const deleteEventoCalendario = async (req, res) => {
     const idClean = Number(idEventoRaw.replace('ev_', '').replace('tar_', ''));
     if (isNaN(idClean)) return res.status(400).json({ error: "Error de ID." });
 
-    await pool.query("DELETE FROM tareas WHERE id_tarea = $1 AND tipo = 'Recordatorio'", [idClean]);
+    const isAdmin = req.user?.role === "admin";
+    const { rowCount } = await pool.query(
+      isAdmin
+        ? "DELETE FROM tareas WHERE id_tarea = $1 AND tipo = 'Recordatorio'"
+        : "DELETE FROM tareas WHERE id_tarea = $1 AND tipo = 'Recordatorio' AND id_usuario = $2",
+      isAdmin ? [idClean] : [idClean, req.user.id]
+    );
+    if (rowCount === 0) return res.status(403).json({ error: "No autorizado o evento no encontrado." });
     res.json({ message: "Evento eliminado con éxito" });
   } catch (err) { res.status(500).json({ error: "Error al eliminar" }); }
 };
@@ -249,6 +269,11 @@ export const registrarMatriculaLinea = async (req, res) => {
     const estId = Number(id_estudiante);
     const cursoId = Number(id_curso) || 1;
     const anioStr = String(anio_lectivo || "2026");
+
+    const allowed = await isEstudianteOwnedByUser(req.user, estId);
+    if (!allowed) {
+      return res.status(403).json({ error: "Acceso denegado: no puedes gestionar la matrícula de este estudiante" });
+    }
 
     const checkQ = 'SELECT id_matricula FROM matriculas WHERE id_estudiante = $1 AND anio_lectivo = $2';
     const checkRes = await pool.query(checkQ, [estId, anioStr]);
@@ -334,6 +359,10 @@ export const guardarComprobanteMatricula = async (req, res, next) => {
   }
 
   try {
+    const allowed = await isEstudianteOwnedByUser(req.user, id_estudiante);
+    if (!allowed) {
+      return res.status(403).json({ error: "Acceso denegado: no puedes subir comprobantes para este estudiante." });
+    }
     const query = `
       UPDATE matriculas 
       SET documentos_url = $1 
@@ -369,6 +398,10 @@ export const subirComprobanteMatricula = async (req, res, next) => {
   }
 
   try {
+    const allowed = await isEstudianteOwnedByUser(req.user, id_estudiante);
+    if (!allowed) {
+      return res.status(403).json({ error: "Acceso denegado: no puedes subir comprobantes para este estudiante." });
+    }
     const subirACloudinary = () => {
       return new Promise((resolve, reject) => {
         const stream = cloudinary.uploader.upload_stream(

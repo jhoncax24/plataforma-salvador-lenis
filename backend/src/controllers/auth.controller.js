@@ -149,19 +149,19 @@ export async function register(req, res, next) {
 export async function solicitarCodigo(req, res, next) {
     const { documento } = req.body;
     try {
-        // A. Buscar usuario por documento (unificando tablas)
+        // A. Buscar usuario por documento (unificando tablas y tomando correo de users o del perfil)
         const { rows } = await pool.query(
-            `SELECT u.id_usuario, u.username, u.email 
+            `SELECT u.id_usuario, u.username, COALESCE(NULLIF(u.email, ''), NULLIF(e.correo, '')) AS email
              FROM users u 
              JOIN estudiantes e ON u.id_usuario = e.id_usuario 
              WHERE e.documento = $1
              UNION
-             SELECT u.id_usuario, u.username, u.email 
+             SELECT u.id_usuario, u.username, COALESCE(NULLIF(u.email, ''), NULLIF(d.correo, '')) AS email
              FROM users u 
              JOIN docentes d ON u.id_usuario = d.id_usuario 
              WHERE d.documento = $1
              UNION
-             SELECT u.id_usuario, u.username, u.email 
+             SELECT u.id_usuario, u.username, COALESCE(NULLIF(u.email, ''), NULLIF(a.correo, '')) AS email
              FROM users u 
              JOIN acudientes a ON u.id_usuario = a.id_usuario 
              WHERE a.documento = $1`, [documento]
@@ -170,19 +170,25 @@ export async function solicitarCodigo(req, res, next) {
         if (rows.length === 0) return res.status(404).json({ message: 'Documento no encontrado' });
         
         const user = rows[0];
-        const userEmail = user.email || "tu.correo.prueba@gmail.com"; 
+        const userEmail = user.email?.trim();
+        if (!userEmail) {
+            return res.status(400).json({ message: 'Este usuario no tiene un correo electrónico registrado para recuperación.' });
+        }
 
         // B. Generar código aleatorio de 6 dígitos
         const code = crypto.randomInt(100000, 999999).toString();
         
-        // C. Hashear y guardar en BD (vence en 15 min)
+        // C. Hashear, invalidar códigos previos y guardar en BD (vence en 15 min)
         const codeHash = await bcrypt.hash(code, 10);
         const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
 
-        await pool.query(
-            'INSERT INTO password_resets (id_usuario, code_hash, expires_at) VALUES ($1, $2, $3)',
-            [user.id_usuario, codeHash, expiresAt]
-        );
+        await withTransaction(async (client) => {
+            await client.query('DELETE FROM password_resets WHERE id_usuario = $1', [user.id_usuario]);
+            await client.query(
+                'INSERT INTO password_resets (id_usuario, code_hash, expires_at) VALUES ($1, $2, $3)',
+                [user.id_usuario, codeHash, expiresAt]
+            );
+        });
 
         // D. Enviar Email Real
         await enviarCorreoCodigo(userEmail, code);
