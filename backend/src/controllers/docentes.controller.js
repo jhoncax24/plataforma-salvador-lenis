@@ -1,4 +1,4 @@
-import { pool } from "../config/db.js";
+import { pool, withTransaction } from "../config/db.js";
 import { enviarCorreoNuevaActividad, enviarCorreoCalificacion } from '../services/mailer.service.js';
 // ==========================================
 // 1. OBTENER MATERIAS Y CURSOS (Filtrados por Docente)
@@ -184,40 +184,39 @@ export const crearActividad = async (req, res, next) => {
   const { idUsuario } = req.params;
   const { id_curso, id_materia, periodo, titulo, porcentaje, requiere_pdf, fecha_entrega } = req.body;
 
+  const requierePdfValidado = requiere_pdf === true;
+
   try {
-    // Iniciamos la transacción principal
-    await pool.query('BEGIN');
+    // 1 y 2. Insertamos actividad y tarea sincronizada dentro de una misma transacción/conexión
+    const actividadCreada = await withTransaction(async (client) => {
+      const queryActividad = `
+        INSERT INTO actividades (id_curso, id_materia, id_docente, periodo, titulo, porcentaje, requiere_pdf, fecha_entrega) 
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8) 
+        RETURNING *
+      `;
+      const { rows: rowsActividad } = await client.query(queryActividad, [
+        id_curso, id_materia, idUsuario, periodo, titulo, porcentaje, requierePdfValidado, fecha_entrega
+      ]);
 
-    // 1. Insertamos en la tabla actividades
-    const queryActividad = `
-      INSERT INTO actividades (id_curso, id_materia, id_docente, periodo, titulo, porcentaje, requiere_pdf, fecha_entrega) 
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8) 
-      RETURNING *
-    `;
-    const requierePdfValidado = requiere_pdf === true;
-    const { rows: rowsActividad } = await pool.query(queryActividad, [
-      id_curso, id_materia, idUsuario, periodo, titulo, porcentaje, requierePdfValidado, fecha_entrega
-    ]);
+      const idActividadCreada = rowsActividad[0].id_actividad;
 
-    const idActividadCreada = rowsActividad[0].id_actividad;
+      const queryTarea = `
+        INSERT INTO tareas (id_usuario, titulo, descripcion, fecha_entrega, color, tipo, id_materia, id_curso, id_actividad) 
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      `;
+      const descripcionAutomatica = requierePdfValidado 
+        ? "Esta actividad requiere que subas un archivo (PDF) a través de la plataforma." 
+        : "Actividad evaluativa registrada por el docente en la planilla.";
 
-    // 2. Insertamos en la tabla tareas para el calendario del estudiante
-    const queryTarea = `
-      INSERT INTO tareas (id_usuario, titulo, descripcion, fecha_entrega, color, tipo, id_materia, id_curso, id_actividad) 
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-    `;
-    
-    const descripcionAutomatica = requierePdfValidado 
-      ? "Esta actividad requiere que subas un archivo (PDF) a través de la plataforma." 
-      : "Actividad evaluativa registrada por el docente en la planilla.";
+      await client.query(queryTarea, [
+        idUsuario, titulo, descripcionAutomatica, fecha_entrega, 'blue', 'Tarea Docente', id_materia, id_curso, idActividadCreada
+      ]);
 
-    await pool.query(queryTarea, [
-      idUsuario, titulo, descripcionAutomatica, fecha_entrega, 'blue', 'Tarea Docente', id_materia, id_curso, idActividadCreada
-    ]);
+      return rowsActividad[0];
+    });
 
-    // Confirmamos la transacción y respondemos rápidamente al frontend
-    await pool.query('COMMIT');
-    res.json(rowsActividad[0]);
+    // Confirmada la transacción, respondemos rápidamente al frontend
+    res.json(actividadCreada);
 
     // ==========================================
     // 3. ENVÍO DE CORREOS EN SEGUNDO PLANO
@@ -276,7 +275,6 @@ export const crearActividad = async (req, res, next) => {
     }
 
   } catch (error) {
-    await pool.query('ROLLBACK');
     console.error("Error al crear actividad y sincronizar tarea:", error);
     next(error);
   }
@@ -288,72 +286,69 @@ export const crearActividad = async (req, res, next) => {
 export const guardarNotasActividades = async (req, res, next) => {
   const { notasArray } = req.body; 
 
+  if (!Array.isArray(notasArray) || notasArray.length === 0) {
+    return res.status(400).json({ message: "No se recibieron notas válidas para guardar." });
+  }
+
   try {
     // ---------------------------------------------------------
-    // PASO 1: Identificar previamente qué actividades NO tenían nota
+    // PASO 1 y 2: Verificar primeras calificaciones y guardar en una sola transacción
     // ---------------------------------------------------------
-    // Filtramos las notas que vienen del frontend con un valor numérico válido
-    const notasConValor = notasArray.filter(item => 
-      item.nota !== null && item.nota !== undefined && item.nota !== ""
-    );
+    const nuevasCalificaciones = await withTransaction(async (client) => {
+      const notasConValor = notasArray.filter(item => 
+        item.nota !== null && item.nota !== undefined && item.nota !== ""
+      );
 
-    // Lista para almacenar únicamente las combinaciones (estudiante + actividad) que son NUEVAS
-    const nuevasCalificaciones = [];
+      const detectadas = [];
 
-    if (notasConValor.length > 0) {
-      // Consultamos el estado actual en la base de datos antes de sobrescribir
-      const checkQuery = `
-        SELECT id_actividad, id_estudiante, nota 
-        FROM notas_actividades 
-        WHERE (id_actividad, id_estudiante) IN (
-          ${notasConValor.map((_, i) => `($${i * 2 + 1}, $${i * 2 + 2})`).join(', ')}
-        )
+      if (notasConValor.length > 0) {
+        const checkQuery = `
+          SELECT id_actividad, id_estudiante, nota 
+          FROM notas_actividades 
+          WHERE (id_actividad, id_estudiante) IN (
+            ${notasConValor.map((_, i) => `($${i * 2 + 1}, $${i * 2 + 2})`).join(', ')}
+          )
+        `;
+        
+        const paramsCheck = notasConValor.flatMap(n => [parseInt(n.id_actividad, 10), parseInt(n.id_estudiante, 10)]);
+        const { rows: notasExistentes } = await client.query(checkQuery, paramsCheck);
+
+        notasConValor.forEach(itemEnviado => {
+          const idAct = parseInt(itemEnviado.id_actividad, 10);
+          const idEst = parseInt(itemEnviado.id_estudiante, 10);
+
+          const registroPrevio = notasExistentes.find(
+            r => r.id_actividad === idAct && r.id_estudiante === idEst
+          );
+
+          if (!registroPrevio || registroPrevio.nota === null) {
+            detectadas.push({ id_actividad: idAct, id_estudiante: idEst });
+          }
+        });
+      }
+
+      const insertQuery = `
+        INSERT INTO notas_actividades (id_actividad, id_estudiante, nota, retroalimentacion)
+        VALUES ($1, $2, $3, $4)
+        ON CONFLICT (id_actividad, id_estudiante) 
+        DO UPDATE SET 
+          nota = EXCLUDED.nota,
+          retroalimentacion = COALESCE(EXCLUDED.retroalimentacion, notas_actividades.retroalimentacion);
       `;
       
-      const paramsCheck = notasConValor.flatMap(n => [parseInt(n.id_actividad, 10), parseInt(n.id_estudiante, 10)]);
-      const { rows: notasExistentes } = await pool.query(checkQuery, paramsCheck);
+      for (let item of notasArray) {
+        const notaValida = (item.nota !== null && item.nota !== undefined && item.nota !== "") ? parseFloat(item.nota) : null;
+        const retroValida = (item.retroalimentacion && item.retroalimentacion.trim() !== "") ? item.retroalimentacion : null;
 
-      // Verificamos cuáles de las notas enviadas no existían o tenían valor NULL previamente
-      notasConValor.forEach(itemEnviado => {
-        const idAct = parseInt(itemEnviado.id_actividad, 10);
-        const idEst = parseInt(itemEnviado.id_estudiante, 10);
-
-        const registroPrevio = notasExistentes.find(
-          r => r.id_actividad === idAct && r.id_estudiante === idEst
-        );
-
-        // Si no existía registro o la nota previa era NULL, se considera PRIMERA CALIFICACIÓN
-        if (!registroPrevio || registroPrevio.nota === null) {
-          nuevasCalificaciones.push({ id_actividad: idAct, id_estudiante: idEst });
+        if (notaValida !== null || retroValida !== null) {
+          await client.query(insertQuery, [item.id_actividad, item.id_estudiante, notaValida, retroValida]);
         }
-      });
-    }
-
-    // ---------------------------------------------------------
-    // PASO 2: Guardar o actualizar las notas en la Base de Datos
-    // ---------------------------------------------------------
-    await pool.query('BEGIN');
-    
-    const insertQuery = `
-      INSERT INTO notas_actividades (id_actividad, id_estudiante, nota, retroalimentacion)
-      VALUES ($1, $2, $3, $4)
-      ON CONFLICT (id_actividad, id_estudiante) 
-      DO UPDATE SET 
-        nota = EXCLUDED.nota,
-        retroalimentacion = COALESCE(EXCLUDED.retroalimentacion, notas_actividades.retroalimentacion);
-    `;
-    
-    for (let item of notasArray) {
-      const notaValida = (item.nota !== null && item.nota !== undefined && item.nota !== "") ? parseFloat(item.nota) : null;
-      const retroValida = (item.retroalimentacion && item.retroalimentacion.trim() !== "") ? item.retroalimentacion : null;
-
-      if (notaValida !== null || retroValida !== null) {
-        await pool.query(insertQuery, [item.id_actividad, item.id_estudiante, notaValida, retroValida]);
       }
-    }
-    
-    await pool.query('COMMIT');
-    // Respondemos rápidamente al cliente HTTP
+
+      return detectadas;
+    });
+
+    // Respondemos rápidamente al cliente HTTP una vez hecho el COMMIT
     res.json({ message: "Notas y comentarios guardados con éxito" });
 
     // ---------------------------------------------------------
@@ -431,7 +426,6 @@ export const guardarNotasActividades = async (req, res, next) => {
     }
 
   } catch (error) {
-    await pool.query('ROLLBACK');
     console.error("Error al guardar notas:", error);
     next(error);
   }
@@ -550,28 +544,30 @@ export const guardarAsistenciaMasiva = async (req, res, next) => {
   // 👈 NUEVO: Recibimos id_materia
   const { id_curso, id_materia, fecha, asistenciasArray } = req.body; 
 
+  if (!Array.isArray(asistenciasArray) || asistenciasArray.length === 0) {
+    return res.status(400).json({ message: "No se recibieron registros de asistencia." });
+  }
+
   try {
-    await pool.query('BEGIN');
+    await withTransaction(async (client) => {
+      const query = `
+        INSERT INTO asistencias (id_estudiante, id_curso, id_materia, id_docente, fecha, estado)
+        VALUES (
+          $1, $2, $3, 
+          (SELECT id_docente FROM docentes WHERE id_usuario = $4), 
+          $5, $6
+        )
+        ON CONFLICT (id_estudiante, id_curso, id_materia, fecha) 
+        DO UPDATE SET estado = EXCLUDED.estado;
+      `;
 
-    const query = `
-      INSERT INTO asistencias (id_estudiante, id_curso, id_materia, id_docente, fecha, estado)
-      VALUES (
-        $1, $2, $3, 
-        (SELECT id_docente FROM docentes WHERE id_usuario = $4), 
-        $5, $6
-      )
-      ON CONFLICT (id_estudiante, id_curso, id_materia, fecha) 
-      DO UPDATE SET estado = EXCLUDED.estado;
-    `;
+      for (let alumno of asistenciasArray) {
+        await client.query(query, [alumno.id_estudiante, id_curso, id_materia, idUsuario, fecha, alumno.estado]);
+      }
+    });
 
-    for (let alumno of asistenciasArray) {
-      await pool.query(query, [alumno.id_estudiante, id_curso, id_materia, idUsuario, fecha, alumno.estado]);
-    }
-
-    await pool.query('COMMIT'); 
     res.json({ message: "Asistencia guardada correctamente" });
   } catch (error) {
-    await pool.query('ROLLBACK'); 
     console.error("Error guardando asistencia:", error);
     next(error);
   }
@@ -684,41 +680,45 @@ export const actualizarActividad = async (req, res, next) => {
   const { titulo, porcentaje, requiere_pdf, fecha_entrega } = req.body;
 
   try {
-    await pool.query('BEGIN');
-
-    // 1. Actualizar la actividad en la planilla
     const requierePdfValidado = requiere_pdf === true;
-    const queryActividad = `
-      UPDATE actividades 
-      SET titulo = $1, porcentaje = $2, requiere_pdf = $3, fecha_entrega = $4
-      WHERE id_actividad = $5
-      RETURNING *
-    `;
-    const { rows: actRows } = await pool.query(queryActividad, [
-      titulo, porcentaje, requierePdfValidado, fecha_entrega, idActividad
-    ]);
 
-    if (actRows.length === 0) {
-      await pool.query('ROLLBACK');
+    const actividadActualizada = await withTransaction(async (client) => {
+      // 1. Actualizar la actividad en la planilla
+      const queryActividad = `
+        UPDATE actividades 
+        SET titulo = $1, porcentaje = $2, requiere_pdf = $3, fecha_entrega = $4
+        WHERE id_actividad = $5
+        RETURNING *
+      `;
+      const { rows: actRows } = await client.query(queryActividad, [
+        titulo, porcentaje, requierePdfValidado, fecha_entrega, idActividad
+      ]);
+
+      if (actRows.length === 0) {
+        return null;
+      }
+
+      // 2. Actualizar la tarea asociada en el calendario del estudiante
+      const descripcionAutomatica = requierePdfValidado 
+        ? "Esta actividad requiere que subas un archivo (PDF) a través de la plataforma." 
+        : "Actividad evaluativa registrada por el docente en la planilla.";
+
+      const queryTarea = `
+        UPDATE tareas
+        SET titulo = $1, descripcion = $2, fecha_entrega = $3
+        WHERE id_actividad = $4
+      `;
+      await client.query(queryTarea, [titulo, descripcionAutomatica, fecha_entrega, idActividad]);
+
+      return actRows[0];
+    });
+
+    if (!actividadActualizada) {
       return res.status(404).json({ message: "Actividad no encontrada." });
     }
 
-    // 2. Actualizar la tarea asociada en el calendario del estudiante
-    const descripcionAutomatica = requierePdfValidado 
-      ? "Esta actividad requiere que subas un archivo (PDF) a través de la plataforma." 
-      : "Actividad evaluativa registrada por el docente en la planilla.";
-
-    const queryTarea = `
-      UPDATE tareas
-      SET titulo = $1, descripcion = $2, fecha_entrega = $3
-      WHERE id_actividad = $4
-    `;
-    await pool.query(queryTarea, [titulo, descripcionAutomatica, fecha_entrega, idActividad]);
-
-    await pool.query('COMMIT');
-    res.json({ message: "Actividad actualizada correctamente", actividad: actRows[0] });
+    res.json({ message: "Actividad actualizada correctamente", actividad: actividadActualizada });
   } catch (error) {
-    await pool.query('ROLLBACK');
     console.error("Error al actualizar actividad:", error);
     next(error);
   }

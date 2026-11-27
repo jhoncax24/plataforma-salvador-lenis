@@ -1,4 +1,4 @@
-import { pool } from "../config/db.js";
+import { pool, withTransaction } from "../config/db.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
@@ -88,58 +88,48 @@ export async function login(req, res, next) {
 export async function register(req, res, next) {
   // Recibimos los datos desde Thunder Client / Frontend
   const { username, password, role, nombre_completo, documento, correo } = req.body;
-  
-  // Solicitamos un cliente exclusivo para garantizar la Transacción SQL
-  const client = await pool.connect();
 
   try {
-    // Iniciamos la transacción (Si algo falla más adelante, nada de esto se guarda)
-    await client.query('BEGIN');
-
-    // 1. Encriptamos la contraseña
+    // 1. Encriptamos la contraseña antes de abrir la transacción para no retener conexión
     const password_hash = await bcrypt.hash(password, 10);
 
-    // 2. Creamos el usuario en la tabla central (users)
-    const { rows: userRows } = await client.query(
-      'INSERT INTO users (username, password_hash, role) VALUES ($1, $2, $3) RETURNING id_usuario',
-      [username, password_hash, role]
-    );
-    const idUsuario = userRows[0].id_usuario;
+    await withTransaction(async (client) => {
+      // 2. Creamos el usuario en la tabla central (users)
+      const { rows: userRows } = await client.query(
+        'INSERT INTO users (username, password_hash, role) VALUES ($1, $2, $3) RETURNING id_usuario',
+        [username, password_hash, role]
+      );
+      const idUsuario = userRows[0].id_usuario;
 
-    // 3. Lo vinculamos a su tabla de perfil según el rol
-    if (role === 'acudiente') {
-      await client.query(
-        'INSERT INTO acudientes (id_usuario, nombre_completo, documento) VALUES ($1, $2, $3)',
-        [idUsuario, nombre_completo, documento]
-      );
-    } else if (role === 'estudiante') {
-      await client.query(
-        'INSERT INTO estudiantes (id_usuario, nombre_completo, documento) VALUES ($1, $2, $3)',
-        [idUsuario, nombre_completo, documento]
-      );
-    } else if (role === 'docente') {
-      await client.query(
-        'INSERT INTO docentes (id_usuario, nombre_completo, documento) VALUES ($1, $2, $3)',
-        [idUsuario, nombre_completo, documento]
-      );
-    } else if (role === 'admin') {
-      // Los administradores no tienen documento en la BD, pero sí correo
-      await client.query(
-        'INSERT INTO admins (id_usuario, nombre_completo, correo) VALUES ($1, $2, $3)',
-        [idUsuario, nombre_completo, correo || null]
-      );
-    } else {
+      // 3. Lo vinculamos a su tabla de perfil según el rol
+      if (role === 'acudiente') {
+        await client.query(
+          'INSERT INTO acudientes (id_usuario, nombre_completo, documento) VALUES ($1, $2, $3)',
+          [idUsuario, nombre_completo, documento]
+        );
+      } else if (role === 'estudiante') {
+        await client.query(
+          'INSERT INTO estudiantes (id_usuario, nombre_completo, documento) VALUES ($1, $2, $3)',
+          [idUsuario, nombre_completo, documento]
+        );
+      } else if (role === 'docente') {
+        await client.query(
+          'INSERT INTO docentes (id_usuario, nombre_completo, documento) VALUES ($1, $2, $3)',
+          [idUsuario, nombre_completo, documento]
+        );
+      } else if (role === 'admin') {
+        // Los administradores no tienen documento en la BD, pero sí correo
+        await client.query(
+          'INSERT INTO admins (id_usuario, nombre_completo, correo) VALUES ($1, $2, $3)',
+          [idUsuario, nombre_completo, correo || null]
+        );
+      } else {
         throw new Error("Rol no válido");
-    }
-
-    // 4. Si todo salió perfecto, confirmamos los cambios en la BD
-    await client.query('COMMIT'); 
+      }
+    });
 
     res.status(201).json({ message: 'Usuario creado y vinculado exitosamente' });
   } catch (err) {
-    // Si hubo cualquier error, cancelamos la creación del usuario en ambas tablas
-    await client.query('ROLLBACK'); 
-    
     console.error("Error en registro:", err);
     
     // 23505 es el código de PostgreSQL para "Violación de llave única" (Duplicados)
@@ -148,9 +138,6 @@ export async function register(req, res, next) {
     }
     
     res.status(500).json({ error: 'Hubo un error al crear el usuario en la BD' });
-  } finally {
-    // Liberamos el cliente para que otros procesos puedan usar la BD
-    client.release();
   }
 }
 
